@@ -58,26 +58,19 @@ Trọng số ensemble được tối ưu qua 500 lần chạy Optuna trên các 
 
 ## Kiến trúc hệ thống
 
-### Tổng quan cấp cao
+### Pipeline chính
 
-```text
-Lớp huấn luyện:
-Tập dữ liệu Kaggle → Tiền xử lý → Tối ưu hyperparameter bằng Optuna
-        → Stratified K-Fold CV → LightGBM / XGBoost / CatBoost
-        → Tối ưu trọng số ensemble (500 Optuna trial trên OOF)
-        → Theo dõi thí nghiệm bằng MLflow
-        → Các file .pkl được đóng gói vào Docker
+Sơ đồ dưới đây là luồng end-to-end của hệ thống, từ dữ liệu huấn luyện đến phục vụ dự đoán, giám sát và kích hoạt chu kỳ huấn luyện mới.
 
-Lớp phục vụ:
-FastAPI trên Render (Docker)
-        → /predict (A/B) | /explain (SHAP) | /drift (Evidently)
-        → /benchmark | /ab-report | /model-registry
-        → Neon Postgres (dự đoán, input, metric, registry)
+![Pipeline MLOps dự đoán khách hàng rời bỏ](docs/mlops-pipeline.png)
 
-Lớp giao diện:
-Dashboard Streamlit trên Hugging Face Spaces
-        → Dự đoán | Giải thích | Drift | Benchmark | A/B | Registry
-```
+### Phân tích pipeline
+
+Pipeline được chia thành hai vùng chính và một vòng lặp phản hồi:
+
+1. **Model Training Pipeline:** Dữ liệu khách hàng rời bỏ được tiền xử lý trước khi đi qua Optuna và Stratified K-Fold. Ba mô hình CatBoost, XGBoost và LightGBM được huấn luyện song song. Các dự đoán được kết hợp bằng weighted ensemble với các trọng số `w1`, `w2`, `w3`, sau đó MLflow ghi lại experiment, metric, artifact và lineage. Bước Model Selection chọn ra **Champion Model** để đưa vào production.
+2. **Production & Monitoring:** Champion Model được đóng gói cùng Docker và phục vụ qua FastAPI. Client gửi request bằng `POST /predict`, API trả về xác suất/kết quả churn và ghi prediction log vào PostgreSQL. Các log này là nguồn dữ liệu cho monitoring hiệu năng và drift.
+3. **Feedback loop:** Performance Monitoring theo dõi Recall, F1 và ROC-AUC; Evidently phát hiện data drift. Khi chưa vi phạm điều kiện, hệ thống tiếp tục monitoring. Khi có tín hiệu cần retraining, Airflow kích hoạt quy trình, thu thập dữ liệu mới có nhãn và quay lại đầu pipeline.
 
 ### Luồng request của `/predict`
 
@@ -96,7 +89,7 @@ Request từ client
 
 ## Quy trình Machine Learning
 
-Quy trình huấn luyện ba mô hình gradient boosting (LightGBM, XGBoost và CatBoost) trên tập dữ liệu [Kaggle PS S6E3](https://www.kaggle.com/competitions/playground-series-s6e3) (594.194 dòng), sau đó kết hợp thành ensemble có trọng số được tối ưu cho ROC-AUC.
+Quy trình huấn luyện ba mô hình gradient boosting (LightGBM, XGBoost và CatBoost) trên tập dữ liệu [Kaggle PS S6E3](https://www.kaggle.com/competitions/playground-series-s6e3) (594.194 dòng), sau đó kết hợp thành ensemble có trọng số được tối ưu cho ROC-AUC. Đây là nhánh tạo ra Champion Model trong pipeline chính.
 
 - **Tiền xử lý:** Kiểm tra schema, mã hóa biến phân loại và xử lý các giá trị đặc thù (ví dụ: `No internet service`).
 - **Feature Engineering:** Tạo feature dẫn xuất như `TENURE × MONTHLY_CHARGES`, tỷ lệ chi tiêu, số lượng dịch vụ và chỉ báo thanh toán nhị phân.
@@ -114,6 +107,37 @@ final_probability = (w_lgb × p_lgb) + (w_xgb × p_xgb) + (w_cat × p_cat)
 ```
 
 Xác suất lớn hơn `0.5` được phân loại là **churn**.
+
+## Production serving và lưu log
+
+Champion Model sau khi được chọn sẽ được đóng gói trong Docker image và chạy phía sau FastAPI. Luồng xử lý production là:
+
+```text
+Client → POST /predict → kiểm tra API key và payload
+       → preprocessing dùng chung → weighted ensemble
+       → prediction result trả về Client
+       → prediction log và input được ghi vào PostgreSQL
+```
+
+PostgreSQL không chỉ lưu kết quả dự đoán mà còn cung cấp dữ liệu đầu vào cho các bước monitoring. Nhờ đó, prediction serving và monitoring dùng chung một nguồn log có thể truy vết theo request/model.
+
+## Monitoring và điều kiện retraining
+
+Monitoring trong pipeline chính gồm hai nhánh bổ sung cho nhau:
+
+- **Performance Monitoring:** tính Recall, F1 và ROC-AUC khi dữ liệu thực tế đã có nhãn.
+- **Data Drift Detection:** Evidently so sánh phân phối dữ liệu production với tập reference và tính drift share/PSI theo các feature.
+
+Một chu kỳ retraining được kích hoạt khi thỏa mãn **một trong các điều kiện** sau:
+
+| Tín hiệu | Điều kiện kích hoạt |
+|---|---|
+| Data drift | Drift share `≥ 30%` |
+| PSI | PSI `> 0.2` trong **2 lần kiểm tra liên tiếp** |
+| Recall | Recall `< 0.70` |
+| F1-score | F1-score `< 0.70` |
+
+Nếu không có điều kiện nào xảy ra, hệ thống tiếp tục monitoring. Nếu có, Airflow đóng vai trò retraining trigger: thu thập dữ liệu mới có nhãn, chạy lại preprocessing → tuning/CV → huấn luyện ba mô hình → weighted ensemble → MLflow registry → chọn Champion Model mới.
 
 ## Các endpoint API
 
@@ -147,6 +171,7 @@ Xác suất lớn hơn `0.5` được phân loại là **churn**.
 | Triển khai | Docker, Render, Hugging Face Spaces |
 | Giao diện | Streamlit, Plotly |
 | CI/CD | GitHub Actions |
+| Orchestration | Airflow (thiết kế trigger retraining theo điều kiện monitoring) |
 | Bảo mật | Xác thực API key, giới hạn tốc độ slowapi, CORS |
 | Giám sát | UptimeRobot |
 
@@ -199,6 +224,8 @@ churn-prediction-mlops/
 ├── .dockerignore                       - Các file loại trừ khi build Docker
 ├── Dockerfile                          - Container FastAPI
 ├── docker-compose.yml                  - Môi trường phát triển cục bộ
+├── docs/
+│   └── mlops-pipeline.png              - Sơ đồ pipeline training, production và monitoring
 ├── README.md                           - Tài liệu dự án
 ├── requirements.txt                    - Dependency của FastAPI
 └── setup.py                            - Cài đặt package cho import cục bộ
@@ -281,6 +308,6 @@ Triển khai Render  Đồng bộ HF Spaces
 - **Triển khai Kubernetes:** Tự động mở rộng số pod theo chiều ngang cho suy luận có lưu lượng cao.
 - **Tự động promote mô hình:** Hoán đổi Champion/Challenger dựa trên ngưỡng ROC-AUC thực tế.
 - **Feature store:** Registry feature tập trung để loại bỏ sai lệch giữa huấn luyện và phục vụ.
-- **Pipeline retraining:** Tự động huấn luyện lại khi điểm drift của Evidently vượt ngưỡng.
+- **Pipeline retraining:** Hoàn thiện DAG Airflow để thu thập dữ liệu mới có nhãn và tự động huấn luyện lại khi drift hoặc hiệu năng vượt ngưỡng trong pipeline chính.
 - **Suy luận bất đồng bộ:** Hàng đợi Celery + Redis cho dự đoán không chặn với throughput cao.
 - **Prometheus + Grafana:** Bổ sung thu thập metric, dashboard và cảnh báo cấp production cho sức khỏe API, hiệu năng suy luận và tài nguyên hệ thống.
