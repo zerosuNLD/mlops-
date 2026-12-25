@@ -66,7 +66,22 @@ def retrain_if_required(ti):
         "--dataset-root",
         os.getenv("DATASET_ROOT", str(PROJECT_ROOT / "datasets/churn")),
     ]
-    subprocess.run(command, cwd=PROJECT_ROOT, check=True)
+    completed = subprocess.run(
+        command,
+        cwd=PROJECT_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if completed.stdout:
+        print(f"retrain_worker stdout:\n{completed.stdout}")
+    if completed.stderr:
+        print(f"retrain_worker stderr:\n{completed.stderr}")
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"retrain_worker failed with exit code {completed.returncode}. "
+            "See stdout/stderr above for the root cause."
+        )
     return {"status": "SUCCEEDED", "job_id": job_id}
 
 
