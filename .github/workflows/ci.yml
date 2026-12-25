@@ -61,8 +61,13 @@ jobs:
     steps:
       - name: Trigger Render Deploy
         run: |
+          deploy_hook_url="${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+          separator='?'
+          if [[ "$deploy_hook_url" == *\?* ]]; then
+            separator='&'
+          fi
           curl --fail-with-body --retry 5 --retry-all-errors \
-            ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+            "${deploy_hook_url}${separator}ref=${GITHUB_SHA}"
 
   production-smoke:
     needs: deploy-render
