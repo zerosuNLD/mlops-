@@ -16,6 +16,7 @@ numpy==2.2.6
 pandas==2.3.3
 
 # Validation & Settings
+python-dotenv==1.1.0
 pydantic==2.12.5
 pydantic_core==2.41.5
 pydantic-settings==2.13.1

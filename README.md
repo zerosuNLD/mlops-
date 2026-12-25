@@ -154,6 +154,11 @@ Nếu không có điều kiện nào xảy ra, hệ thống tiếp tục monitor
 | `GET` | `/benchmark` | Đo thời gian suy luận từng mô hình (min/avg/max/p95) |
 | `GET` | `/ab-report` | So sánh dự đoán Champion và Challenger |
 | `GET` | `/model-registry` | Phiên bản mô hình đang hoạt động và thông tin lineage |
+| `POST` | `/monitoring/check` | Chạy một lần kiểm tra và tạo yêu cầu retrain nếu vượt ngưỡng |
+| `GET` | `/monitoring/status` | Trạng thái lần monitoring gần nhất và retraining job |
+| `GET` | `/retraining/status` | Trạng thái retraining hiện tại |
+| `PATCH` | `/retraining/{job_id}` | Worker cập nhật `REQUESTED/RUNNING/SUCCEEDED/FAILED` |
+| `POST` | `/feedback/{prediction_id}` | Gắn nhãn thực tế để tính Recall/F1 |
 
 > Xem tài liệu API tương tác đầy đủ tại [`/docs`](https://churn-prediction-mlops.onrender.com/docs).
 
@@ -267,6 +272,36 @@ streamlit run app.py
 > Hãy điền `.env` và `.env.docker` trước khi khởi động. Không bao giờ commit các file này.
 
 ## Quy trình CI/CD
+
+### Lịch monitoring production
+
+Airflow DAG [`airflow/dags/churn_ml_pipeline.py`](airflow/dags/churn_ml_pipeline.py)
+chạy vào 00:00 UTC ngày đầu tiên mỗi tháng. GitHub workflow
+[`monthly-monitoring.yml`](.github/workflows/monthly-monitoring.yml) chỉ là smoke test
+thủ công, không chạy lịch production để tránh monitoring bị chạy hai lần.
+
+Thiết lập hai GitHub Actions secrets:
+
+```text
+PRODUCTION_API_URL=https://<backend>.onrender.com
+PRODUCTION_API_KEY=<API_KEY của backend>
+```
+
+Phần test monitoring được tách khỏi API test:
+
+```bash
+pytest tests/test_monitoring_rules.py tests/test_monitoring_scenarios.py -v
+python utils/generate_monitoring_scenarios.py \
+  --output-dir tests/fixtures/generated
+```
+
+Các scenario gồm dữ liệu ổn định, dữ liệu drift và dữ liệu có performance xấu.
+
+### Airflow orchestration
+
+DAG [`airflow/dags/churn_ml_pipeline.py`](airflow/dags/churn_ml_pipeline.py) là
+workflow production chính: gọi monitoring, chạy retraining khi cần, đánh giá
+candidate, promote Champion và gọi Render deploy hook sau khi promote thành công.
 
 Dự án sử dụng **GitHub Actions** để tự động kiểm thử và triển khai.
 

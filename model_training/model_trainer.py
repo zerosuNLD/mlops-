@@ -1,5 +1,6 @@
 # Import Libraries
 import os
+from pathlib import Path
 import pandas as pd
 from dotenv import load_dotenv
 
@@ -24,6 +25,20 @@ load_dotenv()
 DATA_PATH = os.getenv("DATA_PATH", "data")
 TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
 EXPERIMENT_NAME = os.getenv("MLFLOW_EXPERIMENT_NAME", "Churn_Prediction")
+TRAIN_DEVICE = os.getenv("TRAIN_DEVICE", "cpu").lower()
+OPTUNA_TRIALS = int(os.getenv("OPTUNA_TRIALS", "1"))
+ENSEMBLE_TRIALS = int(os.getenv("ENSEMBLE_TRIALS", "500"))
+
+
+def resolve_dataset(filename):
+    """Support both DATA_PATH/file and the repository-root dataset layout."""
+    candidates = [Path(DATA_PATH) / filename, Path(filename)]
+    for path in candidates:
+        if path.exists():
+            return path
+    raise FileNotFoundError(
+        f"Could not find {filename}. Checked: {', '.join(map(str, candidates))}"
+    )
 
 def main():
 
@@ -31,7 +46,7 @@ def main():
     mlflow_process = start_mlflow_server(TRACKING_URI)
 
     # Load Dataset
-    train_df = pd.read_csv(f'{DATA_PATH}/train.csv')
+    train_df = pd.read_csv(resolve_dataset("train.csv"))
     print(f"Length of Train dataframe: {len(train_df)}")
 
     # Preprocess dataset
@@ -41,13 +56,13 @@ def main():
     X_full, y_full = split_features_and_target(train_df)
 
     # Initialize Models
+    use_gpu = TRAIN_DEVICE == "gpu"
     lgb_model = Pipeline(
         [
             (
                 'model', lgb.LGBMClassifier(
-                    device = 'gpu',
-                    gpu_platform_id = 0,
-                    gpu_device_id = 0,
+                    device = 'gpu' if use_gpu else 'cpu',
+                    **({"gpu_platform_id": 0, "gpu_device_id": 0} if use_gpu else {}),
                     verbose = 0
                 )
             )
@@ -58,7 +73,7 @@ def main():
         [
             (
                 'model', xgb.XGBClassifier(
-                    device = 'cuda',
+                    device = 'cuda' if use_gpu else 'cpu',
                     verbose = 0
                 )
             )
@@ -70,8 +85,8 @@ def main():
             (
                 'model', cat.CatBoostClassifier(
                     allow_writing_files = False,
-                    task_type = 'GPU',
-                    devices = '0',
+                    task_type = 'GPU' if use_gpu else 'CPU',
+                    **({"devices": "0"} if use_gpu else {}),
                     verbose = 0,
                     bootstrap_type = 'Bernoulli'
                 )
@@ -98,7 +113,7 @@ def main():
             best_scores = {}
             for name, model in models.items():
                 print(f"Started Optuna HP Optimization for {name.upper()} model.")
-                study = run_study(base_model = model, model_name = name, X = X_full, y = y_full, n_trials = 1, cv = 5, seed = 42)
+                study = run_study(base_model = model, model_name = name, X = X_full, y = y_full, n_trials = OPTUNA_TRIALS, cv = 5, seed = 42)
                 best_params[name] = study.best_params
                 best_scores[name] = study.best_value
                 mlflow.log_params({f'{name}_{k}': v for k, v in best_params[name].items()})
@@ -122,7 +137,7 @@ def main():
             
             # Optimize Weights
             weight_study = optuna.create_study(direction = 'maximize')
-            weight_study.optimize(optimize_ensemble_weights(oof_lgb, oof_xgb, oof_cat, y_full), n_trials = 500, show_progress_bar = True)
+            weight_study.optimize(optimize_ensemble_weights(oof_lgb, oof_xgb, oof_cat, y_full), n_trials = ENSEMBLE_TRIALS, show_progress_bar = True)
         
             w_lgb = weight_study.best_params['w_lgb']
             w_xgb = weight_study.best_params['w_xgb']

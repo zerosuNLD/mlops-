@@ -7,9 +7,9 @@ from evidently import Report, Dataset, DataDefinition
 # Import Custom Modules
 from app.monitoring import get_recent_inputs
 
-def get_drift_report():
+def get_drift_report(limit = 100):
     reference_df = pd.read_csv("data/reference.csv")
-    current_df = get_recent_inputs(limit = 100)
+    current_df = get_recent_inputs(limit = limit)
 
     if len(current_df) < 10:
         return None, {"message": "Not enough data. Need at least 10 requests"}
@@ -59,6 +59,7 @@ def get_drift_report():
         'drift_detected': drift_count > 0,
         'drifted_features_count': int(drift_count),
         'drifted_features_share': round(drift_share, 4),
+        'drift_share': round(drift_share, 4),
         'total_features': len(feature_drift),
         'feature_drift': feature_drift
     }

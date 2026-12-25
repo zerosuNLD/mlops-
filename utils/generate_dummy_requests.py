@@ -1,8 +1,12 @@
 import time
 import requests
 import pandas as pd
+from pathlib import Path
 
-df = pd.read_csv('data/train.csv')
+dataset_path = Path('data/train.csv')
+if not dataset_path.exists():
+    dataset_path = Path('train.csv')
+df = pd.read_csv(dataset_path)
 df = df.rename(columns={
     'id': 'CustomerID',
     'gender': 'Gender',

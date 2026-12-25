@@ -1,0 +1,19 @@
+name: Manual ML Monitoring Smoke Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  monitoring:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run monitoring check
+        env:
+          API_URL: ${{ secrets.PRODUCTION_API_URL }}
+          API_KEY: ${{ secrets.PRODUCTION_API_KEY }}
+        run: |
+          test -n "$API_URL"
+          test -n "$API_KEY"
+          curl --fail-with-body --retry 3 \
+            -X POST "$API_URL/monitoring/check?limit=1000" \
+            -H "X-API-Key: $API_KEY"

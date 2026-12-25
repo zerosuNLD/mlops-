@@ -25,7 +25,11 @@ from app.config.settings import (
 from app.schemas import CustomerData
 from app.load_model import load_model
 from app.drift import get_drift_report
-from app.monitoring import get_recent_inputs
+from app.monitoring import (
+    get_recent_inputs, evaluate_retraining, save_monitoring_run,
+    create_retraining_job, get_monitoring_status, update_retraining_job,
+    record_feedback,
+)
 from app.registry import sync_model_registry, get_model_version_info
 from app.db import init_db, init_pool, execute_query
 from app.logging import log_prediction, log_raw_input
@@ -103,18 +107,70 @@ async def model_info(api_key: str = Security(verify_api_key)):
 @app.get("/drift")
 @limiter.limit("2/minute")
 async def drift(request: Request, limit: int = 100, api_key: str = Security(verify_api_key)):
-    _, summary = get_drift_report()
+    _, summary = get_drift_report(limit = limit)
     return summary
 
 @app.get("/drift/report", response_class = HTMLResponse)
 @limiter.limit("2/minute")
 async def drift_report(request: Request, limit: int = 100):
-    report, _ = get_drift_report()
+    report, _ = get_drift_report(limit = limit)
     if report is None:
         return "<h1>Not enough data</h1>"
     report.save_html("drift_report.html")
     with open("drift_report.html", "r", encoding = "utf-8") as f:
         return f.read()
+
+@app.post("/monitoring/check")
+async def monitoring_check(limit: int = 100, api_key: str = Security(verify_api_key)):
+    """Run one check and create at most one active retraining request."""
+    decision = evaluate_retraining(limit = limit)
+    monitoring_run = save_monitoring_run(decision)
+    job = None
+    if decision["retrain_required"] and monitoring_run:
+        job = create_retraining_job(monitoring_run["id"], decision["reasons"])
+    return {
+        **decision,
+        "monitoring_run": monitoring_run,
+        "retraining_job": job,
+    }
+
+@app.get("/monitoring/status")
+async def monitoring_status(api_key: str = Security(verify_api_key)):
+    return get_monitoring_status()
+
+@app.get("/retraining/status")
+async def retraining_status(api_key: str = Security(verify_api_key)):
+    return get_monitoring_status()["retraining"] or {"status": "IDLE"}
+
+@app.patch("/retraining/{job_id}")
+async def update_retraining_status(
+    job_id: str,
+    status: str,
+    training_run_id: str | None = None,
+    error_message: str | None = None,
+    api_key: str = Security(verify_api_key),
+):
+    try:
+        updated = update_retraining_job(
+            job_id, status.upper(), training_run_id, error_message
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code = 400, detail = str(exc)) from exc
+    if updated is None:
+        raise HTTPException(status_code = 404, detail = "Retraining job not found")
+    return updated
+
+@app.post("/feedback/{prediction_id}")
+async def feedback(
+    prediction_id: str,
+    actual_label: int,
+    api_key: str = Security(verify_api_key),
+):
+    try:
+        metrics = record_feedback(prediction_id, actual_label)
+    except ValueError as exc:
+        raise HTTPException(status_code = 400, detail = str(exc)) from exc
+    return {"prediction_id": prediction_id, "performance": metrics}
 
 @app.post("/predict")
 @limiter.limit("10/minute")

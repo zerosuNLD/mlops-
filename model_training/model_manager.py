@@ -1,6 +1,7 @@
 # Import Libraries
 import os
 import json
+import argparse
 import mlflow
 import joblib
 from datetime import datetime
@@ -90,57 +91,65 @@ def download_models_and_weights(client, run_id, folder):
         json.dump(model_info, f, indent = 4)
     print(f"Model info saved to {folder}/model_info.json")
 
+
+def export_run(run_id, folder):
+    """Non-interactive export used by the retraining worker."""
+    client = mlflow.tracking.MlflowClient()
+    download_models_and_weights(client, run_id, folder)
+
+
+def latest_run_id(client, experiment_id):
+    runs = client.search_runs(
+        experiment_ids=[experiment_id], order_by=["start_time DESC"], max_results=1
+    )
+    if not runs:
+        raise ValueError("No MLflow runs found")
+    return runs[0].info.run_id
+
 def main():
-    
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--run-id", help="Export this MLflow run without prompting")
+    parser.add_argument("--latest", action="store_true", help="Export the latest run without prompting")
+    parser.add_argument("--folder", default=CHALLENGER_FOLDER)
+    args = parser.parse_args()
+
     # Start MLflow server
     mlflow_process = start_mlflow_server(TRACKING_URI)
-    mlflow.set_tracking_uri(TRACKING_URI)
+    try:
+        mlflow.set_tracking_uri(TRACKING_URI)
+        client, runs = get_experiment_runs()
+        if not runs:
+            print("No runs found in MLflow.")
+            return
 
-    client, runs = get_experiment_runs()
-    if not runs:
-        print("No runs found in MLflow.")
-        return
+        if args.run_id or args.latest:
+            run_id = args.run_id or latest_run_id(client, runs[0].info.experiment_id)
+            export_run(run_id, args.folder)
+            return
 
-    champion_exists = os.path.exists(CHAMPION_FOLDER) and \
-        len(os.listdir(CHAMPION_FOLDER)) > 0
-    if not champion_exists:
-        print("No champion found — saving latest run to champion.")
-        download_models_and_weights(client, runs[0].info.run_id, CHAMPION_FOLDER)
-        print("Champion models saved!")
-        return
+        champion_exists = os.path.exists(CHAMPION_FOLDER) and len(os.listdir(CHAMPION_FOLDER)) > 0
+        if not champion_exists:
+            download_models_and_weights(client, runs[0].info.run_id, CHAMPION_FOLDER)
+            print("Champion models saved!")
+            return
 
-    # Champion exists — ask user
-    print("\nChampion already exists. What do you want to do?")
-    print("  1. Save best run (by ROC AUC) to challenger/")
-    print("  2. Save latest run to challenger/")
-    print("  3. Exit")
+        print("\nChampion already exists. What do you want to do?")
+        print("  1. Save best run (by ROC AUC) to challenger/")
+        print("  2. Save latest run to challenger/")
+        print("  3. Exit")
+        choice = input("\nEnter choice (1/2/3): ").strip()
 
-    choice = input("\nEnter choice (1/2/3): ").strip()
-
-    if choice == "1":
-        run_id = runs[0].info.run_id
-        print(f"\nSaving best run ({run_id[:8]}...) to challenger folder.")
-        download_models_and_weights(client, run_id, CHALLENGER_FOLDER)
-        print("Challenger models saved!")
-
-    elif choice == "2":
-        latest_runs = client.search_runs(
-            experiment_ids = [runs[0].info.experiment_id],
-            order_by = ["start_time DESC"]
-        )
-        run_id = latest_runs[0].info.run_id
-        print(f"\nSaving latest run ({run_id[:8]}...) to challenger folder.")
-        download_models_and_weights(client, run_id, CHALLENGER_FOLDER)
-        print("Challenger models saved!")
-
-    elif choice == "3":
-        print("Exiting.")
-    else:
-        print("Invalid choice.")
-    
-    if mlflow_process:
-        mlflow_process.terminate()
-        print("MLflow stopped.")
+        if choice == "1":
+            download_models_and_weights(client, runs[0].info.run_id, CHALLENGER_FOLDER)
+        elif choice == "2":
+            run_id = latest_run_id(client, runs[0].info.experiment_id)
+            download_models_and_weights(client, run_id, CHALLENGER_FOLDER)
+        else:
+            print("Exiting.")
+    finally:
+        if mlflow_process:
+            mlflow_process.terminate()
+            print("MLflow stopped.")
 
 if __name__ == "__main__":
     main()

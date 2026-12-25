@@ -96,6 +96,14 @@ def init_db():
             );
         """
     )
+    # Safe migration for databases created before feedback monitoring existed.
+    cursor.execute(
+        """
+            ALTER TABLE predictions
+            ADD COLUMN IF NOT EXISTS ACTUAL_LABEL INT,
+            ADD COLUMN IF NOT EXISTS LABEL_RECEIVED_AT TIMESTAMP;
+        """
+    )
     # Create model_version table if it doesn't exists!!
     cursor.execute(
         """
@@ -117,6 +125,40 @@ def init_db():
                 AVG_CAT_INFER_TIME FLOAT,
                 AVG_ENSEMBLE_INFER_TIME FLOAT,
                 AVG_END_TO_END_LATENCY FLOAT
+            );
+        """
+    )
+    # Store every monitoring decision so retraining decisions are auditable.
+    cursor.execute(
+        """
+            CREATE TABLE IF NOT EXISTS monitoring_runs (
+                ID SERIAL PRIMARY KEY,
+                CHECKED_AT TIMESTAMP DEFAULT NOW(),
+                SAMPLE_COUNT INT,
+                DRIFT_SHARE FLOAT,
+                PSI FLOAT,
+                RECALL FLOAT,
+                F1_SCORE FLOAT,
+                ROC_AUC FLOAT,
+                RETRAIN_REQUIRED BOOLEAN NOT NULL,
+                REASONS JSONB NOT NULL DEFAULT '[]'::jsonb
+            );
+        """
+    )
+    # A monitoring decision creates one request. A worker/Airflow can update its
+    # status while the API exposes the lifecycle to the dashboard.
+    cursor.execute(
+        """
+            CREATE TABLE IF NOT EXISTS retraining_jobs (
+                JOB_ID VARCHAR(255) PRIMARY KEY,
+                MONITORING_RUN_ID INT REFERENCES monitoring_runs(ID),
+                STATUS VARCHAR(30) NOT NULL,
+                REASONS JSONB NOT NULL DEFAULT '[]'::jsonb,
+                CREATED_AT TIMESTAMP DEFAULT NOW(),
+                STARTED_AT TIMESTAMP,
+                COMPLETED_AT TIMESTAMP,
+                TRAINING_RUN_ID VARCHAR(500),
+                ERROR_MESSAGE TEXT
             );
         """
     )

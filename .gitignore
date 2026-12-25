@@ -5,6 +5,7 @@
 # PyCache Folder
 __pycache__/
 .pytest_cache/
+tests/fixtures/generated/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -23,6 +24,8 @@ mlflow.db
 # Data Folder
 data/train.csv
 data/test.csv
+train.csv
+test.csv
 
 # Remove Setup folder
 churn_prediction.egg-info/
