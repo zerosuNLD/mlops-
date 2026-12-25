@@ -91,7 +91,7 @@ def deploy_if_promoted(ti):
     if result.get("status") != "SUCCEEDED":
         return "SKIPPED"
     if os.getenv("AUTO_PUSH_MODEL", "false").lower() != "true":
-        raise RuntimeError("AUTO_PUSH_MODEL=true is required for GitHub CI/CD")
+        return "SKIPPED: AUTO_PUSH_MODEL=false"
     return "GITHUB_CI_TRIGGERED_BY_MODEL_PUSH"
 
 
