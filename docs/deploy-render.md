@@ -54,6 +54,8 @@ Trong **GitHub → Settings → Secrets and variables → Actions**, thêm:
 | `STAGING_API_URL` | Khuyến nghị | URL môi trường staging |
 | `STAGING_API_KEY` | Khuyến nghị | API key staging |
 | `HF_TOKEN` | Có nếu deploy dashboard | Hugging Face User Access Token có quyền `Write` |
+| `HF_USERNAME` | Có nếu deploy dashboard | Username Hugging Face của bạn |
+| `HF_SPACE_REPO` | Có nếu deploy dashboard | Repository dạng `username/space-name` |
 
 Nếu chưa có staging, pull request vẫn chạy test và build bình thường; staging
 smoke test sẽ được bỏ qua. Khi push production, `PRODUCTION_API_URL` và
@@ -61,10 +63,11 @@ smoke test sẽ được bỏ qua. Khi push production, `PRODUCTION_API_URL` và
 
 ## 4. Deploy dashboard lên Hugging Face Spaces
 
-Tạo một Space dạng **Docker** tại Hugging Face với repository:
+Tạo một Space mới dạng **Docker** tại Hugging Face. Ví dụ nếu username là
+`my-user` và tên Space là `churn-dashboard`, repository sẽ là:
 
 ```text
-gaurav-S8/churn-prediction-mlops
+my-user/churn-dashboard
 ```
 
 Trong Space, thêm secrets:
@@ -81,7 +84,7 @@ Dockerfile của Space chạy Streamlit trên port `7860`.
 Link dashboard:
 
 ```text
-https://huggingface.co/spaces/gaurav-S8/churn-prediction-mlops
+https://huggingface.co/spaces/<username>/<space-name>
 ```
 
 ## 5. Luồng release
