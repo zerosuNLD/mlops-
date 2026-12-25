@@ -34,8 +34,6 @@ jobs:
       - name: Build API image
         run: docker build --tag churn-prediction-mlops:${{ github.sha }} .
 
-      - name: Build Streamlit image
-        run: docker build --tag churn-prediction-mlops-ui:${{ github.sha }} -f streamlit_app/Dockerfile streamlit_app
 
   staging-smoke:
     needs: test
@@ -93,33 +91,3 @@ jobs:
           SMOKE_TEST_RETRIES: "18"
           SMOKE_TEST_RETRY_DELAY: "10"
         run: python scripts/smoke_test.py
-
-  deploy-hf-space:
-    needs: staging-smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Sync Streamlit app to Hugging Face Space
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_USERNAME: ${{ secrets.HF_USERNAME }}
-          HF_SPACE_REPO: ${{ secrets.HF_SPACE_REPO }}
-        run: |
-          if [ -z "$HF_TOKEN" ] || [ -z "$HF_USERNAME" ] || [ -z "$HF_SPACE_REPO" ]; then
-            echo "HF_TOKEN, HF_USERNAME, and HF_SPACE_REPO are required for Hugging Face deployment."
-            exit 1
-          fi
-
-          git config --global user.email "ci@github.com"
-          git config --global user.name "GitHub Actions"
-          git clone "https://${HF_USERNAME}:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE_REPO}" hf_space
-          cp -r streamlit_app/. hf_space/
-          cd hf_space
-          git add .
-          git commit -m "Sync Streamlit app from GitHub Actions" || echo "Nothing to commit"
-          git push
