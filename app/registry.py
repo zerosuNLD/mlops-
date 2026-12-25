@@ -111,7 +111,18 @@ def sync_model_registry():
                     RUN_ID, ROLE, TRAINED_AT, IS_ACTIVE,
                     MODEL_WEIGHTS, ROC_AUC_SCORES,
                     LGB_PARAMETERS, XGB_PARAMETERS, CAT_PARAMETERS
-                ) VALUES (%s, %s, %s, 1, %s, %s, %s, %s, %s);
+            ) VALUES (%s, %s, %s, 1, %s, %s, %s, %s, %s)
+            ON CONFLICT (RUN_ID) DO UPDATE SET
+                ROLE = EXCLUDED.ROLE,
+                TRAINED_AT = EXCLUDED.TRAINED_AT,
+                PROMOTED_AT = NOW(),
+                RETIRED_AT = NULL,
+                IS_ACTIVE = 1,
+                MODEL_WEIGHTS = EXCLUDED.MODEL_WEIGHTS,
+                ROC_AUC_SCORES = EXCLUDED.ROC_AUC_SCORES,
+                LGB_PARAMETERS = EXCLUDED.LGB_PARAMETERS,
+                XGB_PARAMETERS = EXCLUDED.XGB_PARAMETERS,
+                CAT_PARAMETERS = EXCLUDED.CAT_PARAMETERS;
             """,
             (
                 run_id,
