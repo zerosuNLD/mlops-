@@ -22,6 +22,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 API_URL = os.getenv("PRODUCTION_API_URL", "").rstrip("/")
 API_KEY = os.getenv("PRODUCTION_API_KEY", "")
 DEPLOY_HOOK = os.getenv("RENDER_DEPLOY_HOOK_URL")
+TRAINING_PYTHON = os.getenv("TRAINING_PYTHON", sys.executable)
 
 
 def require_runtime_config():
@@ -51,7 +52,7 @@ def retrain_if_required(ti):
     job = result.get("retraining_job") or {}
     job_id = job.get("job_id")
     command = [
-        sys.executable,
+        TRAINING_PYTHON,
         str(PROJECT_ROOT / "model_training/retrain_worker.py"),
         "--job-id",
         job_id or "",
