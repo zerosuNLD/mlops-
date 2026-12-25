@@ -62,7 +62,7 @@ def load_batches(samples, seed):
         raise ValueError(f"Requested {samples} rows but only {len(frame)} are available")
     frame = frame.sample(samples, random_state=seed).reset_index(drop=True)
     frame["CustomerID"] = [f"three-batch-{index:04d}" for index in range(len(frame))]
-    batches = [chunk.copy() for chunk in np.array_split(frame, 3)]
+    batches = [frame.loc[indexes].copy() for indexes in np.array_split(frame.index, 3)]
 
     # The third batch simulates a changed customer population while preserving
     # the original labels as the observed ground truth.
