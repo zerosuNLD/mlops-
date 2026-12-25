@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - deploy
+  pull_request:
+    branches:
+      - deploy
 
 jobs:
   test:
@@ -12,10 +15,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Setup Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
           python-version: "3.10"
 
@@ -26,24 +29,71 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           API_KEY: test-api-key
-        run: pytest tests/test_api.py tests/test_monitoring_rules.py tests/test_monitoring_scenarios.py -v
+        run: pytest tests/test_api.py tests/test_monitoring_rules.py tests/test_monitoring_scenarios.py tests/test_dataset_builder.py tests/test_psi.py -v
+
+      - name: Build API image
+        run: docker build --tag churn-prediction-mlops:${{ github.sha }} .
+
+  staging-smoke:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install smoke-test dependency
+        run: pip install requests
+      - name: Run staging smoke test
+        env:
+          SMOKE_TEST_URL: ${{ secrets.STAGING_API_URL }}
+          SMOKE_TEST_API_KEY: ${{ secrets.STAGING_API_KEY }}
+          REQUIRE_SMOKE_TEST: ${{ github.event_name == 'push' && 'true' || 'false' }}
+        run: python scripts/smoke_test.py
 
   deploy-render:
-    needs: test
+    needs: staging-smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
     runs-on: ubuntu-latest
 
     steps:
       - name: Trigger Render Deploy
         run: |
-          curl ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          curl --fail-with-body --retry 5 --retry-all-errors \
+            ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+
+  production-smoke:
+    needs: deploy-render
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install smoke-test dependency
+        run: pip install requests
+      - name: Verify production deployment
+        env:
+          SMOKE_TEST_URL: ${{ secrets.PRODUCTION_API_URL }}
+          SMOKE_TEST_API_KEY: ${{ secrets.PRODUCTION_API_KEY }}
+          REQUIRE_SMOKE_TEST: "true"
+          SMOKE_TEST_RETRIES: "18"
+          SMOKE_TEST_RETRY_DELAY: "10"
+        run: python scripts/smoke_test.py
 
   deploy-hf-space:
-    needs: test
+    needs: staging-smoke
+    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           lfs: true

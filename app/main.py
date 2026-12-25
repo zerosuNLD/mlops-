@@ -80,7 +80,10 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 api_key_header = APIKeyHeader(name = "X-API-Key", auto_error = True)
 
 async def verify_api_key(api_key: str = Security(api_key_header)):
-    if api_key != API_KEY:
+    # Read the current process configuration so tests and managed secret
+    # rotation do not require re-importing the application module.
+    configured_api_key = os.getenv("API_KEY", API_KEY)
+    if api_key != configured_api_key:
         raise HTTPException(status_code = 403, detail = "Invalid API key")
 
 @app.get("/")

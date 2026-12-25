@@ -273,6 +273,10 @@ streamlit run app.py
 
 ## Quy trình CI/CD
 
+Hướng dẫn triển khai Render đầy đủ và danh sách secrets nằm tại
+[`docs/deploy-render.md`](docs/deploy-render.md). Render được cấu hình
+`autoDeploy: false`; chỉ GitHub Actions sau khi CI pass mới gọi deploy hook.
+
 ### Lịch monitoring production
 
 Airflow DAG [`airflow/dags/churn_ml_pipeline.py`](airflow/dags/churn_ml_pipeline.py)
@@ -305,12 +309,15 @@ candidate, promote Champion và gọi Render deploy hook sau khi promote thành 
 
 Dự án sử dụng **GitHub Actions** để tự động kiểm thử và triển khai.
 
-Mỗi khi có push lên nhánh `deploy`:
+Pull request vào nhánh `deploy` sẽ chạy test và build Docker. Khi push/merge vào
+nhánh `deploy`:
 
 1. Dependency được cài đặt trong môi trường Ubuntu mới.
-2. 5 bài test pytest được chạy, bao phủ health, root, payload, cấu trúc response và kiểm tra input.
-3. Render tự động được kích hoạt sau khi test thành công.
-4. Giao diện Streamlit được đồng bộ lên Hugging Face Spaces.
+2. Toàn bộ test pytest được chạy, bao phủ API, monitoring, dataset builder và PSI.
+3. Docker image được build để kiểm tra khả năng đóng gói.
+4. Render được kích hoạt qua deploy hook sau khi staging smoke test pass.
+5. Production smoke test kiểm tra `/health` và `/model-registry` sau khi Render deploy xong.
+6. Giao diện Streamlit được đồng bộ lên Hugging Face Spaces nếu đã cấu hình `HF_TOKEN`.
 
 ### Luồng pipeline
 
@@ -326,16 +333,12 @@ GitHub Push (nhánh deploy)
            ▼
     Chạy bộ test Pytest
            │
-     ┌─────┴─────┐
-     │           │
-     ▼           ▼
-Triển khai Render  Đồng bộ HF Spaces
-(FastAPI API)      (Giao diện Streamlit)
-     │           │
-     └─────┬─────┘
-           │
-           ▼
-   Hoàn tất triển khai
+     │
+     ▼
+Render deploy hook
+     │
+     ▼
+Production smoke test
 ```
 
 ## Hướng phát triển

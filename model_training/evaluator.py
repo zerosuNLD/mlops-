@@ -28,6 +28,11 @@ def evaluate_ensemble(model_folder, test_path=None):
 
     test_df = pd.read_csv(test_path or resolve_dataset("test.csv"))
     test_df = preprocess_and_engineer_feature(test_df)
+    if "CHURN" not in test_df.columns:
+        raise ValueError(
+            f"Evaluation dataset '{test_path or 'test.csv'}' has no CHURN label. "
+            "Use a labeled holdout dataset for ROC-AUC/Recall/F1 evaluation."
+        )
     features, target = split_features_and_target(test_df)
 
     probabilities = []

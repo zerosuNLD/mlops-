@@ -3,10 +3,12 @@ import json
 import uuid
 
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 # Import Custom Modules
 from app.db import execute_query
 from app.monitoring_rules import decide_retraining
+from app.psi import calculate_psi
 
 def get_recent_inputs(limit = 100):
     rows = execute_query(
@@ -45,18 +47,30 @@ def evaluate_retraining(limit = 100):
     current_inputs = get_recent_inputs(limit = limit)
     _, drift = get_drift_report(limit = limit)
     performance = get_performance_metrics(limit = limit)
+    reference = pd.read_csv("data/reference.csv")
+    psi_values = [
+        calculate_psi(reference[column], current_inputs[column])
+        for column in reference.columns
+        if column in current_inputs.columns
+    ]
+    psi_values = [value for value in psi_values if value is not None]
+    psi = max(psi_values, default=None)
+    previous_rows = execute_query(
+        "SELECT PSI FROM monitoring_runs WHERE PSI IS NOT NULL ORDER BY CHECKED_AT DESC LIMIT 1;"
+    )
+    previous_psi = previous_rows[0][0] if previous_rows else None
     rule_result = decide_retraining(
         drift_share = drift.get("drift_share"),
+        psi = psi,
+        previous_psi = previous_psi,
         recall = performance["recall"],
         f1_score = performance["f1_score"],
     )
 
-    # PSI becomes available after the PSI calculation is added. Keep it
-    # explicit in the response instead of guessing from the drift share.
     return {
         "sample_count": len(current_inputs),
         "drift_share": drift.get("drift_share"),
-        "psi": None,
+        "psi": psi,
         "recall": performance["recall"],
         "f1_score": performance["f1_score"],
         "roc_auc": performance["roc_auc"],
@@ -69,7 +83,7 @@ def evaluate_retraining(limit = 100):
 def get_performance_metrics(limit = 100):
     rows = execute_query(
         """
-            SELECT CHURN_PREDICTION, ACTUAL_LABEL
+            SELECT CHURN_PREDICTION, CHURN_PROBABILITY, ACTUAL_LABEL
             FROM predictions
             WHERE ACTUAL_LABEL IS NOT NULL
             ORDER BY TIMESTAMP DESC
@@ -80,17 +94,22 @@ def get_performance_metrics(limit = 100):
     if not rows:
         return {"recall": None, "f1_score": None, "roc_auc": None, "labeled_count": 0}
 
-    tp = sum(pred == "Yes" and label == 1 for pred, label in rows)
-    fp = sum(pred == "Yes" and label == 0 for pred, label in rows)
-    fn = sum(pred != "Yes" and label == 1 for pred, label in rows)
+    tp = sum(pred == "Yes" and label == 1 for pred, _, label in rows)
+    fp = sum(pred == "Yes" and label == 0 for pred, _, label in rows)
+    fn = sum(pred != "Yes" and label == 1 for pred, _, label in rows)
     recall = tp / (tp + fn) if tp + fn else None
     precision = tp / (tp + fp) if tp + fp else 0.0
     f1 = 2 * precision * recall / (precision + recall) if recall is not None and precision + recall else 0.0
 
+    probabilities = [probability for _, probability, _ in rows]
+    labels = [label for _, _, label in rows]
+    roc_auc = None
+    if len(set(labels)) == 2:
+        roc_auc = round(float(roc_auc_score(labels, probabilities)), 4)
     return {
         "recall": round(recall, 4) if recall is not None else None,
         "f1_score": round(f1, 4),
-        "roc_auc": None,
+        "roc_auc": roc_auc,
         "labeled_count": len(rows),
     }
 
@@ -98,6 +117,19 @@ def get_performance_metrics(limit = 100):
 def record_feedback(prediction_id, actual_label):
     if actual_label not in (0, 1):
         raise ValueError("actual_label must be 0 or 1")
+    existing = execute_query(
+        """
+            SELECT ACTUAL_LABEL
+            FROM predictions
+            WHERE PREDICTION_ID = %s
+            LIMIT 1;
+        """,
+        (prediction_id,),
+    )
+    if not existing:
+        raise ValueError("prediction_id not found")
+    if existing[0][0] is not None and existing[0][0] != actual_label:
+        raise ValueError("actual label already exists with a different value")
     execute_query(
         """
             UPDATE predictions

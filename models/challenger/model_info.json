@@ -1,42 +1,42 @@
 {
-    "run_id": "ce16d22f79b44769bd7b549e66c93e9e",
-    "trained_at": "2026-05-06T23:30:10.588000",
+    "run_id": "12a91bb56b3b4330b306fadd2f2f510a",
+    "trained_at": "2026-12-25T15:07:18.192000",
     "role": "challenger",
     "weights": {
-        "w_lgb": 0.4148910642493861,
-        "w_xgb": 0.49004290007868795,
-        "w_cat": 0.0950660356719259
+        "w_lgb": 0.4354874107340231,
+        "w_xgb": 0.5859488023808486,
+        "w_cat": -0.02143621311487165
     },
     "oof_roc_auc_scores": {
-        "roc_auc_lgb": 0.9146691575376521,
-        "roc_auc_xgb": 0.915439001374374,
-        "roc_auc_cat": 0.9150368477802912,
-        "roc_auc_ensemble": 0.9162154843081645
+        "roc_auc_lgb": 0.9137968902761099,
+        "roc_auc_xgb": 0.913639611207574,
+        "roc_auc_cat": 0.9085691058103432,
+        "roc_auc_ensemble": 0.914438934209754
     },
     "parameters": {
         "lgb": {
-            "n_estimators": "700",
-            "max_depth": "7",
-            "learning_rate": "0.1",
-            "subsample": "0.8",
-            "colsample_bytree": "0.8",
-            "min_child_samples": "20",
-            "num_leaves": "127"
+            "n_estimators": "300",
+            "max_depth": "5",
+            "learning_rate": "0.05",
+            "subsample": "1.0",
+            "colsample_bytree": "0.7",
+            "min_child_samples": "50",
+            "num_leaves": "15"
         },
         "xgb": {
             "n_estimators": "500",
-            "max_depth": "3",
+            "max_depth": "4",
             "learning_rate": "0.05",
-            "subsample": "0.8",
-            "colsample_bytree": "0.7",
+            "subsample": "0.9",
+            "colsample_bytree": "1.0",
             "min_child_weight": "7",
-            "gamma": "0.2"
+            "gamma": "0.3"
         },
         "cat": {
-            "iterations": "700",
-            "depth": "3",
-            "learning_rate": "0.05",
-            "l2_leaf_reg": "7",
+            "iterations": "300",
+            "depth": "7",
+            "learning_rate": "0.1",
+            "l2_leaf_reg": "5",
             "subsample": "1.0"
         }
     }

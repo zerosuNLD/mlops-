@@ -33,3 +33,7 @@ churn_prediction.egg-info/
 # Virtual Environments
 venv/
 .venv/
+datasets/
+data/bootstrap-smoke/
+__pycache__/
+*.py[cod]

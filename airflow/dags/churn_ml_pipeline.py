@@ -1,8 +1,8 @@
 """Monthly monitoring and conditional retraining DAG.
 
 The Airflow worker must have the project checkout and its Python dependencies.
-Set PROJECT_ROOT, PRODUCTION_API_URL, PRODUCTION_API_KEY and
-RENDER_DEPLOY_HOOK_URL as Airflow variables/environment variables.
+The retraining worker pushes promoted model artifacts to the deploy branch;
+GitHub Actions then runs CI and deploys Render.
 """
 
 import os
@@ -59,6 +59,8 @@ def retrain_if_required(ti):
         API_URL,
         "--api-key",
         API_KEY,
+        "--dataset-root",
+        os.getenv("DATASET_ROOT", str(PROJECT_ROOT / "datasets/churn")),
     ]
     subprocess.run(command, cwd=PROJECT_ROOT, check=True)
     return {"status": "SUCCEEDED", "job_id": job_id}
@@ -69,11 +71,9 @@ def deploy_if_promoted(ti):
     result = ti.xcom_pull(task_ids="retraining") or {}
     if result.get("status") != "SUCCEEDED":
         return "SKIPPED"
-    if not DEPLOY_HOOK:
-        raise RuntimeError("RENDER_DEPLOY_HOOK_URL is required after promotion")
-    response = requests.get(DEPLOY_HOOK, timeout=60)
-    response.raise_for_status()
-    return "DEPLOY_TRIGGERED"
+    if os.getenv("AUTO_PUSH_MODEL", "false").lower() != "true":
+        raise RuntimeError("AUTO_PUSH_MODEL=true is required for GitHub CI/CD")
+    return "GITHUB_CI_TRIGGERED_BY_MODEL_PUSH"
 
 
 with DAG(

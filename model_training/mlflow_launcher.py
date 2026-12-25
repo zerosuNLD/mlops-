@@ -14,7 +14,12 @@ def start_mlflow_server(TRACKING_URI):
             stdout = subprocess.DEVNULL,
             stderr = subprocess.DEVNULL
         )
-
-        time.sleep(2)
-        print("MLflow started.")
-        return process
+        for _ in range(30):
+            try:
+                requests.get(TRACKING_URI, timeout=1)
+                print("MLflow started.")
+                return process
+            except requests.exceptions.RequestException:
+                time.sleep(1)
+        process.terminate()
+        raise RuntimeError(f"MLflow did not become ready at {TRACKING_URI}")

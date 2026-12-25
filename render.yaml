@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: churn-prediction-mlops
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: MODEL_SOURCE
+        value: local
+      - key: CHAMPION_FOLDER
+        value: models/champion
+      - key: CHALLENGER_FOLDER
+        value: models/challenger
+      - key: LOCALHOST
+        sync: false
+      - key: HF_SPACE_URL
+        sync: false
