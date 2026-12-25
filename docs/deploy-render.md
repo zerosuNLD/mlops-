@@ -53,12 +53,38 @@ Trong **GitHub → Settings → Secrets and variables → Actions**, thêm:
 | `PRODUCTION_API_KEY` | Có khi push `deploy` | Phải trùng `API_KEY` trên Render |
 | `STAGING_API_URL` | Khuyến nghị | URL môi trường staging |
 | `STAGING_API_KEY` | Khuyến nghị | API key staging |
+| `HF_TOKEN` | Có nếu deploy dashboard | Hugging Face User Access Token có quyền `Write` |
 
 Nếu chưa có staging, pull request vẫn chạy test và build bình thường; staging
 smoke test sẽ được bỏ qua. Khi push production, `PRODUCTION_API_URL` và
 `PRODUCTION_API_KEY` bắt buộc phải có.
 
-## 4. Luồng release
+## 4. Deploy dashboard lên Hugging Face Spaces
+
+Tạo một Space dạng **Docker** tại Hugging Face với repository:
+
+```text
+gaurav-S8/churn-prediction-mlops
+```
+
+Trong Space, thêm secrets:
+
+```text
+API_URL=https://mlops-rpjp.onrender.com
+API_KEY=<giống API_KEY trên Render>
+```
+
+Job `deploy-hf-space` trong GitHub Actions sẽ copy thư mục
+[`streamlit_app/`](../streamlit_app/) vào Space và push sau khi CI pass.
+Dockerfile của Space chạy Streamlit trên port `7860`.
+
+Link dashboard:
+
+```text
+https://huggingface.co/spaces/gaurav-S8/churn-prediction-mlops
+```
+
+## 5. Luồng release
 
 ```text
 feature branch

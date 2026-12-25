@@ -53,7 +53,7 @@ Trọng số ensemble được tối ưu qua 500 lần chạy Optuna trên các 
 - **Giải thích bằng SHAP:** Phân tích mức đóng góp của từng feature cho dự đoán bằng TreeExplainer.
 - **Model Registry:** Registry trên Postgres theo dõi lineage, hyperparameter, ROC-AUC và độ trễ thực tế của mô hình.
 - **Tính năng production:** Xác thực API key, giới hạn tốc độ bằng slowapi, connection pooling, background task ghi log và cache request ở Streamlit.
-- **CI/CD:** GitHub Actions chạy pytest tự động và triển khai API lên Render khi build thành công.
+- **CI/CD:** GitHub Actions chạy pytest tự động, triển khai API lên Render và đồng bộ dashboard lên Hugging Face Spaces khi build thành công.
 - **Dashboard Streamlit:** Giao diện cho suy luận, giải thích, benchmark, phân tích drift, báo cáo A/B và giám sát registry.
 
 ## Kiến trúc hệ thống
@@ -317,7 +317,7 @@ nhánh `deploy`:
 3. Docker image được build để kiểm tra khả năng đóng gói.
 4. Render được kích hoạt qua deploy hook sau khi staging smoke test pass.
 5. Production smoke test kiểm tra `/health` và `/model-registry` sau khi Render deploy xong.
-6. Hoàn tất release API trên Render.
+6. Đồng bộ giao diện Streamlit lên Hugging Face Spaces.
 
 ### Luồng pipeline
 
