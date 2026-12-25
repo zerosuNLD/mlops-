@@ -1,4 +1,4 @@
-# CI/CD Pipeline
+# CI/CD Pipeline (Render only)
 name: CI/CD Pipeline
 
 on:
@@ -53,7 +53,6 @@ jobs:
           # Staging is optional. Production smoke below is mandatory on deploy.
           REQUIRE_SMOKE_TEST: "false"
         run: python scripts/smoke_test.py
-
   deploy-render:
     needs: staging-smoke
     if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
@@ -86,39 +85,3 @@ jobs:
           SMOKE_TEST_RETRIES: "18"
           SMOKE_TEST_RETRY_DELAY: "10"
         run: python scripts/smoke_test.py
-
-  deploy-hf-space:
-    needs: staging-smoke
-    if: github.event_name == 'push' && github.ref == 'refs/heads/deploy'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          lfs: true
-
-      - name: Push streamlit_app to HF Space
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          if [ -z "$HF_TOKEN" ]; then
-            echo "HF_TOKEN is not configured; skipping Hugging Face deployment."
-            exit 0
-          fi
-
-          git config --global user.email "ci@github.com"
-          git config --global user.name "GitHub Actions"
-
-          # Clone HF Space
-          git clone https://gaurav-S8:$HF_TOKEN@huggingface.co/spaces/gaurav-S8/churn-prediction-mlops hf_space
-
-          # Copy streamlit_app contents into HF Space
-          cp -r streamlit_app/* hf_space/
-
-          # Push to HF
-          cd hf_space
-          git add .
-          git commit -m "Sync streamlit app from GitHub Actions" || echo "Nothing to commit"
-          git push

@@ -20,5 +20,3 @@ services:
         value: models/challenger
       - key: LOCALHOST
         sync: false
-      - key: HF_SPACE_URL
-        sync: false

@@ -38,7 +38,6 @@ Trong Render Dashboard:
 | `API_KEY` | secret dùng bởi `X-API-Key` |
 | `DATABASE_URL` | PostgreSQL URL để lưu prediction/feedback |
 | `LOCALHOST` | URL frontend được phép gọi API; có thể để trống nếu không cần CORS origin này |
-| `HF_SPACE_URL` | URL Hugging Face Space nếu frontend chạy ở đó |
 
 `MODEL_SOURCE=local` và các đường dẫn model đã được khai báo sẵn. Không đưa
 `API_KEY`, `DATABASE_URL` hoặc token vào Git.
@@ -54,7 +53,6 @@ Trong **GitHub → Settings → Secrets and variables → Actions**, thêm:
 | `PRODUCTION_API_KEY` | Có khi push `deploy` | Phải trùng `API_KEY` trên Render |
 | `STAGING_API_URL` | Khuyến nghị | URL môi trường staging |
 | `STAGING_API_KEY` | Khuyến nghị | API key staging |
-| `HF_TOKEN` | Tuỳ chọn | Chỉ cần nếu vẫn đồng bộ Streamlit lên Hugging Face Space |
 
 Nếu chưa có staging, pull request vẫn chạy test và build bình thường; staging
 smoke test sẽ được bỏ qua. Khi push production, `PRODUCTION_API_URL` và
