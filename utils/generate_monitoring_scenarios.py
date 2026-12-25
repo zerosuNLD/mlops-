@@ -11,7 +11,9 @@ import pandas as pd
 
 
 def load_test_data():
-    for path in (Path("data/test.csv"), Path("test.csv")):
+    # CI must not depend on the developer's local holdout. The tracked
+    # reference dataset is sufficient for unlabeled drift scenarios.
+    for path in (Path("data/test.csv"), Path("test.csv"), Path("data/reference.csv")):
         if path.exists():
             data = pd.read_csv(path).rename(
                 columns={"id": "CustomerID", "gender": "Gender", "tenure": "Tenure"}
