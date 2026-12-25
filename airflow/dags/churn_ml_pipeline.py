@@ -17,7 +17,10 @@ from airflow import DAG
 from airflow.operators.python import PythonOperator
 
 
-PROJECT_ROOT = Path(os.getenv("PROJECT_ROOT", "/opt/churn-prediction-mlops"))
+# When Airflow reads this file from the repository, parents[2] is the project
+# root. An explicit PROJECT_ROOT still wins for deployed/standalone workers.
+DAG_PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = Path(os.getenv("PROJECT_ROOT", str(DAG_PROJECT_ROOT)))
 load_dotenv(PROJECT_ROOT / ".env")
 API_URL = os.getenv("PRODUCTION_API_URL", "").rstrip("/")
 API_KEY = os.getenv("PRODUCTION_API_KEY", "")
