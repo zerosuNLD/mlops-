@@ -50,7 +50,8 @@ jobs:
         env:
           SMOKE_TEST_URL: ${{ secrets.STAGING_API_URL }}
           SMOKE_TEST_API_KEY: ${{ secrets.STAGING_API_KEY }}
-          REQUIRE_SMOKE_TEST: ${{ github.event_name == 'push' && 'true' || 'false' }}
+          # Staging is optional. Production smoke below is mandatory on deploy.
+          REQUIRE_SMOKE_TEST: "false"
         run: python scripts/smoke_test.py
 
   deploy-render:
