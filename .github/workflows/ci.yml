@@ -103,6 +103,11 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_TOKEN is not configured; skipping Hugging Face deployment."
+            exit 0
+          fi
+
           git config --global user.email "ci@github.com"
           git config --global user.name "GitHub Actions"
 
