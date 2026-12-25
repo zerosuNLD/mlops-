@@ -1,5 +1,17 @@
+import logging
+
 # Import Custom Modules
 from app.db import execute_query
+
+LOGGER = logging.getLogger(__name__)
+
+
+def _safe_execute(query, params, event_name):
+    """Persist an observability event without failing the API response."""
+    try:
+        execute_query(query, params)
+    except Exception:
+        LOGGER.exception("Could not persist %s", event_name)
 
 def log_prediction(prediction_id, customer_id, model_role, model_run_id, result: dict, infer_times: dict, latency: float):
     query = """
@@ -9,7 +21,7 @@ def log_prediction(prediction_id, customer_id, model_role, model_run_id, result:
             LGB_INFER_TIME, XGB_INFER_TIME, CAT_INFER_TIME, ENSEMBLE_INFER_TIME, END_TO_END_LATENCY
         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
     """
-    execute_query(
+    _safe_execute(
         query, (
             prediction_id,
             customer_id,
@@ -25,7 +37,8 @@ def log_prediction(prediction_id, customer_id, model_role, model_run_id, result:
             infer_times['cat_infer_time'],
             infer_times['ensemble_infer_time'],
             latency
-        )
+        ),
+        "prediction log",
     )
 
 def log_raw_input(prediction_id, customer_id, customer: dict):
@@ -41,7 +54,7 @@ def log_raw_input(prediction_id, customer_id, customer: dict):
             %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
         );
     """
-    execute_query(
+    _safe_execute(
         query, (
             prediction_id,
             customer_id,
@@ -64,5 +77,6 @@ def log_raw_input(prediction_id, customer_id, customer: dict):
             customer['PaymentMethod'],
             customer['MonthlyCharges'],
             customer['TotalCharges']
-        )
+        ),
+        "raw input log",
     )
