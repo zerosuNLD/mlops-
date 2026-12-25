@@ -191,6 +191,7 @@ async def predict(
     
     # Generated Prediction ID
     prediction_id = str(uuid.uuid4())
+    result["prediction_id"] = prediction_id
     latency = time.time() - start
 
     # Log to Postgre DB - Predictions & Raw Inputs

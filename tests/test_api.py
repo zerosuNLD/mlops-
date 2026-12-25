@@ -66,6 +66,7 @@ def test_valid_payload_should_pass(client):
 def test_response_structure_should_be_correct(client):
     response = client.post("/predict", json = valid_payload())
     data = response.json()
+    assert "prediction_id" in data
     assert "churn_probability" in data
     assert "churn_prediction" in data
     assert "model_predictions" in data
